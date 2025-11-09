@@ -253,7 +253,7 @@ func main() {
         if extractEndpoints {
             processJSFileForEndpoints(jsFile, regex, output)
         } else {
-            processJSFile(jsFile, regex)
+            processJSFile(jsFile, regex, output)
         }
         return 
     }
@@ -344,17 +344,32 @@ func disableColors() {
 }
 
 
-func processJSFile(jsFile, regex string) {
+func processJSFile(jsFile, regex, output string) {
     if _, err := os.Stat(jsFile); os.IsNotExist(err) {
         fmt.Printf("[%sERROR%s] File not found: %s\n", colors["RED"], colors["NC"], jsFile)
-    } else if err != nil {
-        fmt.Printf("[%sERROR%s] Unable to access file %s: %v\n", colors["RED"], colors["NC"], jsFile, err)
-    } else {
-        fmt.Printf("[%sFOUND%s] FILE: %s\n", colors["RED"], colors["NC"], jsFile)
-        searchForSensitiveData(jsFile, regex, "", "", false, false)
+        return
+    }
+
+    fmt.Printf("[%sFOUND%s] FILE: %s\n", colors["RED"], colors["NC"], jsFile)
+    _, sensitiveData := searchForSensitiveData(jsFile, regex, "", "", false, false)
+
+    // If user gave -o flag, write results there
+    if output != "" {
+        f, err := os.OpenFile(output, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+        if err != nil {
+            fmt.Printf("Error writing to output file: %v\n", err)
+            return
+        }
+        defer f.Close()
+
+        fmt.Fprintf(f, "URL: %s\n", jsFile)
+        for name, matches := range sensitiveData {
+            for _, match := range matches {
+                fmt.Fprintf(f, "Sensitive Data [%s]: %s\n", name, match)
+            }
+        }
     }
 }
-
 
 func processInputs(url, list, output, regex, cookie, proxy string, threads int, skipTLS, foundOnly bool) {
     var wg sync.WaitGroup
@@ -436,7 +451,7 @@ func enqueueSingleURL(url string, urlChannel chan<- string, regex string) {
     if strings.HasPrefix(url, "http://") || strings.HasPrefix(url, "https://") {
         urlChannel <- url
     } else {
-        processJSFile(url, regex)
+        processJSFile(url, regex, "")
     }
 }
 
